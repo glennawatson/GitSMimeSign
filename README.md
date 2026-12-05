@@ -1,136 +1,118 @@
 # GitSMimeSign
 
-A dotnet global tool to sign commits from the GIT program. Supports GPGSM style output.
+<img src="icons/GitSMimeSignIcon.png" alt="GitSMimeSign logo" width="128" align="right">
 
-It has .net core 3.1, net 5 and net6 output.
+Sign and check git commits and tags with your S/MIME email certificate. GitSMimeSign is a .NET tool that git runs in place of `gpgsm`. It works with certificates in your operating system's certificate store, including ones on a smart card such as a YubiKey.
 
-It is based off [SMimeSign](https://github.com/github/smimesign) but wrote this program to interop better with the Yubikey.
+Signed commits show as **Verified** on GitHub when the certificate comes from a certificate authority GitHub trusts.
 
-## How to use
+## Get started
 
-You need a personal SMIME X.509 certificate from a authorised provider.
+You need the [.NET 10 runtime](https://dotnet.microsoft.com/download) or later, and an S/MIME certificate with its private key in your certificate store. The certificate must allow email protection.
 
-### Install the global tool
+1. Install the tool.
 
-Install using the dotnet global tool utility
+   ```sh
+   dotnet tool install --global GitSMimeSign
+   ```
 
-```Batchfile
-dotnet tool install -g gitsmimesign
-```
+2. Tell git to use it.
 
-### Configure git
+   ```sh
+   git config --global gpg.format x509
+   git config --global gpg.x509.program gitsmimesign
+   ```
 
-The following is how to install with GIT versions 2.19 or newer.
+3. Sign every commit and tag, if you want that by default.
 
-#### Configure globally
+   ```sh
+   git config --global commit.gpgsign true
+   git config --global tag.gpgsign true
+   ```
 
-```Batchfile
-git config --global gpg.x509.program gitsmimesign
-git config --global gpg.format x509
-```
+Use `--local` in place of `--global` inside a repository to set it up for that repository only.
 
-If you want to always use sign commits by default set:
+Git passes your committer email to the tool, and the tool picks the matching certificate. When several certificates match, it picks the one that stays valid longest.
 
-```Batchfile
-git config --global commit.gpgsign true
-```
+## Choose a certificate
 
-#### Configure for local repository only
+List the certificates that can sign:
 
-To configure only a local repository to use the `gitsmimesign`.
-
-```Batchfile
-cd \to\path\of\repository
-git config --local gpg.x509.program gitsmimesign
-git config --local gpg.format x509
-```
-
-If you want to always use sign commits by default set:
-
-```Batchfile
-git config --local commit.gpgsign true
-```
-
-### Optional: Explictly specify X.509 certificate
-
-If you have multiple X.509 certificates that match your identiy, or would otherwise like to use an alternate X.509 certificate, git can be configured to be aware of this.
-
-Start by listing the available keys:
-
-```batchfile
+```sh
 gitsmimesign --list-keys
 ```
 
-Identify the desired X.509 certificate from the list, and note the Certificate ID.
+Each entry shows the certificate's ID, its SHA-256 fingerprint, who issued it, its dates and its email addresses. To always sign with one certificate, give git its ID:
 
-#### Configure globally
-
-```batchfile
-git config --global user.signingkey CERTIFICATE-ID-HERE
+```sh
+git config --global user.signingkey 0123456789ABCDEF0123456789ABCDEF01234567
 ```
 
-#### Configure for local repository only
+The tool also accepts the SHA-256 fingerprint, the last 16 or 8 characters of the ID, or an email address.
 
-```batchfile
-cd \to\path\of\repository
-git config --local user.signingkey CERTIFICATE-ID-HERE
-```
+## Timestamps
 
-### Recommended: Set time authority URL
+Each signature gets a trusted timestamp from a timestamp authority (RFC 3161). The timestamp proves when you signed, so the signature still checks out after your certificate expires. The tool checks the authority's reply before it uses it.
 
-Because `git` does not pass a RFC3161 time stamp authority URL you can set one in the configuration file
-
-Create a file in your user profile directory called `.gitsmimesignconfig`, add the contents modified with your timestamp authority url:
+The default authority is `http://timestamp.digicert.com`. To use another, or to turn timestamps off, create `.gitsmimesignconfig` in your home folder:
 
 ```ini
 [Certificate]
-TimeAuthorityUrl=http://url.to/timestamp/authority
+TimeAuthorityUrl = https://timestamp.example.com
 ```
 
-### Optional: Configure Yubikey
+Set `TimeAuthorityUrl = none` to sign without a timestamp. The `--timestamp-authority` option overrides the file for one run.
 
-Export out a PFX file from the X.509 certificate. Make a backup in a safe location of this file, if someone gets it they can pretend to be you.
+## How signatures are checked
 
-#### Windows
+When git checks a signature (`git log --show-signature`, `git verify-commit`), the tool checks:
 
-On windows you can use a [Yubikey Mini Smart Driver](https://support.yubico.com/support/solutions/articles/15000006456-yubikey-smart-card-deployment-guide#YubiKey_Minidriver_Installationies8o) but I found the YubiKey manager approach detailed below easier.
+| Check | Result when it fails |
+|---|---|
+| The signature matches the commit | Bad signature |
+| Any timestamp matches the signature and comes from a trusted authority | Bad signature |
+| The certificate chains to a root your system trusts, for email protection | Good signature with unknown trust |
+| The certificate was valid when signed (the timestamp time) or is valid now | Expired certificate |
+| The certificate is not revoked | Revoked certificate |
 
-I am assuming a pin policy of "once" per session, and no "touch" policy, there are other [options](https://support.yubico.com/support/solutions/articles/15000012643-yubikey-manager-cli-ykman-user-manual#ykman_piv_import-keyk8p1yl). I am also installing into slot 9c which is the signing slot.  
+Git shows a good, trusted signature as `G` in `%G?`. Set `gpg.minTrustLevel` if git should refuse signatures with unknown trust.
 
-1. Install the [YubiKey manager](https://developers.yubico.com/yubikey-manager-qt/).
-1. Open a command line.
-1. Run `cd "%PROGRAMFILES%\Yubico\YubiKey Manager"`
-1. Change your pin from the default (if you haven't already) and change from the default pin 123456. Run `.\ykman piv change-pin -P 123456 -n <new pin>`
-1. Run: `.\ykman piv import-key --pin-policy=default 9c C:\path\to\your.pfx`
-1. When prompted, enter the PIN, management key, and password for the PFX.
-1. Run: `.\ykman piv import-certificate 9c C:\path\to\your.pfx`
-1. When prompted, enter the PIN, management key, and password for the PFX.
-1. You may need to logout of your profile if the keys don't show up in SMIMESign below.
+## Commands
 
-#### Mac
+| Command | Does |
+|---|---|
+| `--list-keys`, `-K` | Lists the certificates that can sign |
+| `--sign`, `-s` | Signs a file or standard input |
+| `--detach-sign`, `-b` | Makes a signature that leaves the data out, as git uses |
+| `--verify SIG [DATA]` | Checks a signature; give the data for a detached signature, or `-` for standard input |
+| `--local-user ID`, `-u ID` | Chooses the certificate |
+| `--armor`, `-a` | Writes the signature as text |
+| `--timestamp-authority URL`, `-t URL` | Chooses the timestamp authority, or `none` |
+| `--include-certs N` | `-2` the chain without the root (default), `-1` the whole chain, `0` none, `1` the signer only |
+| `--status-fd N` | Writes the status lines git reads to file descriptor N |
+| `--help`, `-h` / `--version` | Shows help / the version |
 
-1. Install YubiKey Manager
-   ```bash
-   brew install ykman
-   ```
-1. Change your pin from the default (if you haven't already) and change from the default pin 123456. Run `ykman piv change-pin -P 123456 -n <new pin>`
-1. Run: `ykman piv import-key --pin-policy=default 9c /path/to/your.pfx`
-1. When prompted, enter the PIN, management key, and password for the PFX.
-1. Run: `ykman piv import-certificate 9c /path/to/your.pfx`
-1. When prompted, enter the PIN, management key, and password for the PFX.
-1. You may need to logout of your profile if the keys don't show up in SMIMESign below.
+## Limits
 
-#### Linux Ubuntu
+- On Windows, `--status-fd` takes only `1` (standard output) or `2` (standard error), because Windows has no other numbered descriptors. Git uses only these.
+- Revocation is checked online. If a revocation server cannot be reached, the check is skipped instead of failing the signature.
+- Each signature holds one signer. Git does not support signatures with more than one.
 
-1. Install YubiKey manager
-   ```bash
-   sudo apt-add-repository ppa:yubico/stable
-   sudo apt update
-   sudo apt install yubikey-manager-qt
-   ```
-1. Change your pin from the default (if you haven't already) and change from the default pin 123456. Run `ykman piv change-pin -P 123456 -n <new pin>`
-1. Run: `ykman piv import-key --pin-policy=default 9c /path/to/your.pfx`
-1. When prompted, enter the PIN, management key, and password for the PFX.
-1. Run: `ykman piv import-certificate 9c /path/to/your.pfx`
-1. When prompted, enter the PIN, management key, and password for the PFX.
-1. You may need to logout of your profile if the keys don't show up in SMIMESign below.
+## Report a problem
+
+Report a problem with the [bug form](https://github.com/glennawatson/GitSMimeSign/issues/new?template=bugs.yml). Suggest a change with the [feature form](https://github.com/glennawatson/GitSMimeSign/issues/new?template=features.yml). Report a security problem privately, as the [security policy](SECURITY.md) explains.
+
+## For developers
+
+See the [contributor guide](CONTRIBUTING.md) to run tests and submit a change.
+
+```sh
+dotnet build src/GitSMimeSign.slnx
+dotnet test --project src/tests/GitSMimeSign.Tests/GitSMimeSign.Tests.csproj
+```
+
+The tests include a run of real git against the built tool on Linux, and CsCheck fuzz tests for everything that reads untrusted input.
+
+## License
+
+[MIT](LICENSE).
