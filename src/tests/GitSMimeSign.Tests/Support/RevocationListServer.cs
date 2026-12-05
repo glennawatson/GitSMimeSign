@@ -47,9 +47,9 @@ internal sealed class RevocationListServer : IAsyncDisposable
         {
             await _serving.ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException)
         {
-            // Stopping cancels the pending accept.
+            // Stopping ends the pending accept: Linux reports the cancellation, Windows the closed socket.
         }
 
         _stop.Dispose();
