@@ -55,7 +55,7 @@ public class CmsVerificationFuzzTests
         var content = TestSignatures.CreateCommitText();
         var policy = pki.CreatePolicy();
 
-        await Assert.That(() => Gen.Select(Gen.Int[0, signature.Length - 1], Gen.Byte[1, byte.MaxValue]).Sample(
+        var failure = FuzzFailure.Describe(() => Gen.Select(Gen.Int[0, signature.Length - 1], Gen.Byte[1, byte.MaxValue]).Sample(
             mutation =>
             {
                 var mutated = (byte[])signature.Clone();
@@ -63,7 +63,8 @@ public class CmsVerificationFuzzTests
                 return IsConsistent(CmsVerification.Verify(mutated, content, policy, pki.Now));
             },
             iter: MutationIterations,
-            threads: 1)).ThrowsNothing();
+            threads: 1));
+        await Assert.That(failure).IsNull();
     }
 
     /// <summary>Random timestamp tokens are refused without an exception.</summary>
