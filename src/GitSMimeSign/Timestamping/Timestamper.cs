@@ -41,7 +41,7 @@ internal static class Timestamper
             // Checks the reply's status, nonce, digest and requested certificates against the request.
             token = request.ProcessResponse(reply, out _);
         }
-        catch (CryptographicException ex)
+        catch (Exception ex) when (UntrustedDataErrors.IsReadFailure(ex))
         {
             throw new ToolException($"The timestamp authority {authority} sent a reply that does not match the request: {ex.Message}", ex);
         }

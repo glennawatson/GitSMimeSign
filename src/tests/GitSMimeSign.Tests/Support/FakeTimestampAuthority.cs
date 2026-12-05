@@ -28,6 +28,12 @@ internal sealed class FakeTimestampAuthority(X509Certificate2 certificate, DateT
     /// <summary>The size of token serial numbers.</summary>
     private const int SerialBytes = 8;
 
+    /// <summary>Keeps the low six bits of a serial number's first byte.</summary>
+    private const int SerialTopByteMask = 0x3F;
+
+    /// <summary>Sets the second-highest bit of a serial number's first byte.</summary>
+    private const int SerialTopByteBit = 0x40;
+
     /// <summary>Gets the PKI status put in replies; 0 grants the request and 2 rejects it.</summary>
     internal int Status { get; init; }
 
@@ -75,7 +81,11 @@ internal sealed class FakeTimestampAuthority(X509Certificate2 certificate, DateT
     {
         ArgumentNullException.ThrowIfNull(authority);
 
-        var info = new Rfc3161TimestampTokenInfo(new(PolicyOid), hashAlgorithm, hash, RandomNumberGenerator.GetBytes(SerialBytes), time, nonce: nonce);
+        var serial = RandomNumberGenerator.GetBytes(SerialBytes);
+
+        // DER integers must be positive here and have no redundant leading byte, so the top two bits are fixed to 01.
+        serial[0] = (byte)((serial[0] & SerialTopByteMask) | SerialTopByteBit);
+        var info = new Rfc3161TimestampTokenInfo(new(PolicyOid), hashAlgorithm, hash, serial, time, nonce: nonce);
         var cms = new SignedCms(new ContentInfo(new(TstInfoContentType), info.Encode()));
         var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, authority) { IncludeOption = X509IncludeOption.EndCertOnly };
         _ = signer.SignedAttributes.Add(SigningCertificateAttribute(authority));

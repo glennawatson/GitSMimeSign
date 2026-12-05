@@ -32,7 +32,7 @@ internal static class CmsVerification
             cms.Decode(signature);
             return VerifySigners(cms, policy, now);
         }
-        catch (CryptographicException ex)
+        catch (Exception ex) when (UntrustedDataErrors.IsReadFailure(ex))
         {
             // SignedCms reads the embedded certificates only when first asked, so a corrupt one fails here, not in Decode.
             return new([], $"The signature is not a valid CMS signature: {ex.Message}");
@@ -45,6 +45,7 @@ internal static class CmsVerification
     /// <param name="now">The current time.</param>
     /// <returns>The verdicts, or why they could not be reached.</returns>
     /// <exception cref="CryptographicException">An embedded certificate is corrupt.</exception>
+    /// <exception cref="ArgumentException">An embedded certificate is corrupt, on Windows.</exception>
     private static VerificationOutcome VerifySigners(SignedCms cms, X509ChainPolicy policy, DateTimeOffset now)
     {
         if (cms.SignerInfos.Count == 0)
@@ -86,7 +87,7 @@ internal static class CmsVerification
         {
             signerInfo.CheckSignature(verifySignatureOnly: true);
         }
-        catch (CryptographicException ex)
+        catch (Exception ex) when (UntrustedDataErrors.IsReadFailure(ex))
         {
             return new(SignerStatus.Bad, certificate, signingTime, null, digestCode, ex.Message);
         }
