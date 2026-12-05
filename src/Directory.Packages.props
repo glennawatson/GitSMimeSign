@@ -1,0 +1,42 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <RoslynCommonAnalyzersVersion>5.3.1</RoslynCommonAnalyzersVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="MinVer" Version="8.0.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="StyleSharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
+    <PackageVersion Include="PerformanceSharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
+    <PackageVersion Include="SecuritySharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="TUnit" Version="1.90.6" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
+    <PackageVersion Include="CsCheck" Version="5.0.2" />
+  </ItemGroup>
+
+  <Choose>
+    <When Condition="'$(TargetFramework)' != '' And $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
+      <ItemGroup>
+        <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
+        <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+      </ItemGroup>
+    </When>
+    <Otherwise>
+      <ItemGroup>
+        <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.404" />
+        <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+      </ItemGroup>
+    </Otherwise>
+  </Choose>
+</Project>

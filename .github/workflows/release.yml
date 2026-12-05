@@ -1,91 +1,89 @@
-name: Build and Release
+name: Release
 
 on:
-  push:
-    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Release level'
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
 
-env:
-  configuration: Release
-  productNamespacePrefix: "ReactiveMarbles"
+      version:
+        description: 'Optional exact version to release, for example 4.8.0. When set it is used instead of the release level.'
+        required: false
+        type: string
+        default: ''
+
+      sourceRef:
+        description: 'Optional git ref (tag/branch/SHA) to release from. Leave blank to release from this branch (normally main).'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
-  build:
-    runs-on: windows-2022
+  release:
+    permissions:
+      contents: write
+      id-token: write
+      packages: read
+    uses: glennawatson/actions-common/.github/workflows/workflow-common-release.yml@4163d14e04b89a20a15654f746828779d06cd000 # main
+    with:
+      solutionFile: GitSMimeSign.slnx
+      buildOs: ubuntu-latest
+      minverTagPrefix: ''
+      minverMinimumMajorMinor: '2.0'
+      minverAutoIncrement: patch
+      bump: ${{ inputs.version == '' && inputs.bump || '' }}
+      versionOverride: ${{ inputs.version }}
+      sourceRef: ${{ inputs.sourceRef }}
+    secrets:
+      CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
+      CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+      CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
+
+  publish-nuget:
+    needs: release
+    runs-on: ubuntu-latest
     environment:
       name: release
-    outputs:
-      nbgv: ${{ steps.nbgv.outputs.SemVer2 }}
+    permissions:
+      id-token: write
     steps:
-    - name: Checkout
-      uses: actions/checkout@v2.3.4
-      with:
-        fetch-depth: 0
-        lfs: true
+      - name: Download signed packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-nuget
 
-    - name: Install .NET Core
-      uses: actions/setup-dotnet@v1.8.2
-      with:
-        dotnet-version: 3.1.x
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
 
-    - name: Install .NET 5
-      uses: actions/setup-dotnet@v1.8.2
-      with:
-        dotnet-version: 5.0.x
+      - name: NuGet login (OIDC trusted publishing)
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
 
-    - name: Install .NET 6
-      uses: actions/setup-dotnet@v1.8.2
-      with:
-        dotnet-version: 6.0.x
-        include-prerelease: true
-
-    - name: NBGV
-      id: nbgv
-      uses: dotnet/nbgv@master
-      with:
-        setAllVars: true
-
-    - name: NuGet Restore
-      run: dotnet restore
-      working-directory: src
-      
-    - name: Build
-      run: dotnet build --configuration=${{ env.configuration }} --verbosity=minimal --no-restore
-      working-directory: src
-
-    - name: Pack
-      run: dotnet pack --configuration=${{ env.configuration }} --verbosity=minimal --no-restore
-      working-directory: src
-
-    - uses: nuget/setup-nuget@v1
-      name: Setup NuGet
-
-    # Decode the base 64 encoded pfx and save the Signing_Certificate
-    - name: Sign NuGet packages
-      shell: pwsh
-      run: |
-        $pfx_cert_byte = [System.Convert]::FromBase64String("${{ secrets.SIGNING_CERTIFICATE }}")
-        [IO.File]::WriteAllBytes("GitHubActionsWorkflow.pfx", $pfx_cert_byte)
-        $secure_password = ConvertTo-SecureString ${{ secrets.SIGN_CERTIFICATE_PASSWORD }} –asplaintext –force
-        Import-PfxCertificate -FilePath GitHubActionsWorkflow.pfx -Password $secure_password -CertStoreLocation Cert:\CurrentUser\My
-        nuget sign -Timestamper http://timestamp.digicert.com -CertificateFingerprint ${{ secrets.SIGN_CERTIFICATE_HASH }} **/*.nupkg 
-
-    - name: Changelog
-      uses: glennawatson/ChangeLog@v1.1
-      id: changelog
-
-    - name: Create Release
-      uses: actions/create-release@v1.1.4
-      env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # This token is provided by Actions, you do not need to create your own token
-      with:
-          tag_name: ${{ steps.nbgv.outputs.SemVer2 }}
-          release_name: ${{ steps.nbgv.outputs.SemVer2 }}
-          body: |
-            ${{ steps.changelog.outputs.commitLog }}
-
-    - name: NuGet Push
-      env:
-        NUGET_AUTH_TOKEN: ${{ secrets.NUGET_API_KEY }}
-        SOURCE_URL: https://api.nuget.org/v3/index.json
-      run: |
-        dotnet nuget push -s ${{ env.SOURCE_URL }} -k ${{ env.NUGET_AUTH_TOKEN }} **/*.nupkg
+      - name: Push to NuGet
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "*.nupkg" --source https://api.nuget.org/v3/index.json --skip-duplicate --api-key "$NUGET_API_KEY"
+  create-release:
+    permissions:
+      contents: write
+    needs: [release, publish-nuget]
+    uses: glennawatson/actions-common/.github/workflows/workflow-common-create-release.yml@4163d14e04b89a20a15654f746828779d06cd000 # main
+    with:
+      version: ${{ needs.release.outputs.semver2 }}
+      tag: ${{ needs.release.outputs.tag }}
+      target: ${{ needs.release.outputs.sourceSha }}
