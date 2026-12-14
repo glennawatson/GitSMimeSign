@@ -34,8 +34,8 @@
     </When>
     <Otherwise>
       <ItemGroup>
-        <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.404" />
-        <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+        <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.405" />
+        <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
       </ItemGroup>
     </Otherwise>
   </Choose>
