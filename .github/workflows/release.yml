@@ -34,7 +34,7 @@ jobs:
       contents: write
       id-token: write
       packages: read
-    uses: glennawatson/actions-common/.github/workflows/workflow-common-release.yml@88ca583211f2f90e8b1bd879c99bc439e32b213f # main
+    uses: glennawatson/actions-common/.github/workflows/workflow-common-release.yml@3a04520511385d0788bf26ae71b4dc27c71ca95d # main
     with:
       solutionFile: GitSMimeSign.slnx
       buildOs: ubuntu-latest
@@ -82,7 +82,7 @@ jobs:
     permissions:
       contents: write
     needs: [release, publish-nuget]
-    uses: glennawatson/actions-common/.github/workflows/workflow-common-create-release.yml@88ca583211f2f90e8b1bd879c99bc439e32b213f # main
+    uses: glennawatson/actions-common/.github/workflows/workflow-common-create-release.yml@3a04520511385d0788bf26ae71b4dc27c71ca95d # main
     with:
       version: ${{ needs.release.outputs.semver2 }}
       tag: ${{ needs.release.outputs.tag }}
